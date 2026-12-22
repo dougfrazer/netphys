@@ -171,14 +171,6 @@
     <ClInclude Include="world_c.h" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\ode\build\vs2008\drawstuff.vcxproj">
-      <Project>{82526361-85fa-5843-a1bd-041a519ed4f5}</Project>
-    </ProjectReference>
-    <ProjectReference Include="..\ode\build\vs2008\ode.vcxproj">
-      <Project>{f264405f-8671-f74a-b182-bbbb7161691b}</Project>
-    </ProjectReference>
-  </ItemGroup>
-  <ItemGroup>
     <Natvis Include="..\netphys.natvis" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

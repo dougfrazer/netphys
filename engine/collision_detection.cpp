@@ -421,7 +421,7 @@ static bool FindIntersectionPointsStep(const CollisionParams& params, Simplex& s
 	GetClosestNormalAwayFromOrigin(simplex, is3D, &normal, &distance, &simplex_a, &simplex_b, &face_index);
 
 	constexpr float TOLERANCE = 0.01f;
-	if (distance > TOLERANCE)
+	if (is3D || distance > TOLERANCE)
 	{
 		// Second: try and expand the simplex by 'pushing out' that edge in the direction of its normal
 		const vector3 a_support = params.a->GetPointFurthestInDirection(normal, params.aTransform, is3D);
@@ -494,7 +494,8 @@ static bool FindIntersectionPointsStep(const CollisionParams& params, Simplex& s
 				for (auto it = simplex.faces.begin(); it != simplex.faces.end();)
 				{
 					const SimplexFace& face = *it;
-					const bool faceIsInDirectionOfSupport = face.normal.dot(support) > 0;
+					const vector3 faceToSupport = support - simplex.verts[face.point_index[0]].p;
+					const bool faceIsInDirectionOfSupport = face.normal.dot(faceToSupport) > 0;
 					if (faceIsInDirectionOfSupport)
 					{
 						uniqueEdges.AddIfUnique(face.point_index[0], face.point_index[1]);
@@ -527,20 +528,11 @@ static bool FindIntersectionPointsStep(const CollisionParams& params, Simplex& s
 
 	assert(closeEnough);
 
-	outCollision->penetrationDirection = -normal.normalize();
+	const vector3 separation = normal.normalize();
+	outCollision->penetrationDirection = -separation;
+	outCollision->a_normal = separation;
+	outCollision->b_normal = -separation;
 	outCollision->depth = distance;
-
-	// No idea if this is right, total shot in the dark
-	//const vector3& ai = simplex.verts[va].A;
-	//const vector3& aj = simplex.verts[vb].A;
-	//const vector3& ak = simplex.verts[vc].A;
-	//outCollision->a_normal = (aj - ai).cross(aj - ai);
-	//
-	//const vector3& bi = simplex.verts[va].B;
-	//const vector3& bj = simplex.verts[vb].B;
-	//const vector3& bk = simplex.verts[vc].B;
-	//outCollision->b_normal = (bj - bi).cross(bk - bi);
-	// end total shot in the dark
 
 	return true;
 
@@ -566,6 +558,10 @@ bool FindIntersectionPoints(const CollisionParams& params, Simplex& simplex, int
 	}
 	else if (is3D && simplex.verts.size() >= 3)
 	{
+		if (simplex.faces.empty())
+		{
+			return false;
+		}
 
 		float distance = 0.0f;
 		float u, v;
@@ -701,7 +697,7 @@ bool DetectCollision(const CollisionParams& params, bool is3D, CollisionData* ou
 	simplex.verts.resize(1);
 	simplex.verts[0].A = params.a->GetPointFurthestInDirection({ 1,1,1 }, params.aTransform, is3D);
 	simplex.verts[0].B = params.b->GetPointFurthestInDirection({ -1,-1,-1 }, params.bTransform, is3D);
-	simplex.verts[0].p = simplex.verts[0].B - simplex.verts[0].A;
+	simplex.verts[0].p = simplex.verts[0].A - simplex.verts[0].B;
 
 	const vector3 destination = { 0.0f, 0.0f, 0.0f }; // origin
 	constexpr int maxIterations = 20;

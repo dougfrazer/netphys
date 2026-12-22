@@ -29,6 +29,17 @@ struct Simplex
 	void SetupForEPA()
 	{
 		assert(verts.size() == 4);
+
+		// make sure the winding below gives normals pointing out of the tetrahedron.  don't use the direction to the
+		// origin for this, it is ambiguous when the origin is on (or very close to) a face
+		const vector3 ab = verts[1].p - verts[0].p;
+		const vector3 ac = verts[2].p - verts[0].p;
+		const vector3 ad = verts[3].p - verts[0].p;
+		if (ab.cross(ac).dot(ad) > 0.0f)
+		{
+			swap(verts[1], verts[2]);
+		}
+
 		AddFace(0,1,2);
 		AddFace(0,2,3);
 		AddFace(3,1,0);
@@ -49,7 +60,7 @@ struct Simplex
 		const vector3 ab = (b - a);
 		const vector3 ac = (c - a);
 		const vector3 n = (ab.cross(ac)).normalize();
-		faces[face_index].normal = n.dot(a) ? n : -n;
+		faces[face_index].normal = n; // points outward as long as the winding does, see SetupForEPA
 	}
 	std::vector< SimplexFace> faces; 
 	// END: EPA stuff

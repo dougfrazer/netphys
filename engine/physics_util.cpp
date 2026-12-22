@@ -82,7 +82,7 @@ void PhysUtil_GenerateMinkowskiDifference(
 			outDiff->center = outDiff->center + v;
 		}
 	}
-	outDiff->center = outDiff->center / numPointsInDiff;
+	outDiff->center = outDiff->center / (float)numPointsInDiff;
 
 	
 	// TODO: some sort of exterior hull algorithm
