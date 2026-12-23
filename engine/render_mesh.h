@@ -4,6 +4,8 @@
 
 #include <vector>
 
+struct DrawParams;
+
 //******************************************************************************
 // Vertex - A single point (at some point this would simply be data we load)
 //******************************************************************************
