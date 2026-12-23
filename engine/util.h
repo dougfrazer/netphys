@@ -148,19 +148,21 @@ inline TriangleRegion ClosestPoint_TrianglePointRatio(const vector3& p, const ve
 	assert(va != vc);
 	assert(vb != vc);
 
-	vector3 A = va;
-	vector3 B = vb - va;
-	vector3 C = vc - va;
-	float a = B.dot(B);
-	float b = C.dot(C);
-	float c = 2*(B.dot(C));
-	float d = 2*(A.dot(B) - p.dot(B));
-	float e = 2*(A.dot(C) - p.dot(C));
-	float f = A.dot(A) - 2*p.dot(A) + p.dot(p);
+	const vector3 A = va;
+	const vector3 B = vb - va;
+	const vector3 C = vc - va;
+	const float a = B.dot(B);
+	const float b = C.dot(C);
+	const float c = 2*(B.dot(C));
+	const float d = 2*(A.dot(B) - p.dot(B));
+	const float e = 2*(A.dot(C) - p.dot(C));
+	const float f = A.dot(A) - 2*p.dot(A) + p.dot(p);
 
-	float denom = 4*a*b - c*c;
+	const float x = 4*a*b;
+	const float y = c*c;
+	
 	// Corner case: 3 points provided are in a line
-	if (FloatEquals(denom, 0.0f))
+	if (FloatEquals(x, y, 0.00001f))
 	{
 		const LineRegion abRegion = ClosestPoint_LinePointRatio(p, va, vb, u);
 		const LineRegion acRegion = ClosestPoint_LinePointRatio(p, va, vc, v);
@@ -176,10 +178,8 @@ inline TriangleRegion ClosestPoint_TrianglePointRatio(const vector3& p, const ve
 		if (acRegion == LineRegion_B) return TriangleRegion_C;
 		return TriangleRegion_AC;
 	}
-	
-	assert(!FloatEquals(denom, 0.0f));
-	assert(!FloatEquals(b, 0.0f));
 
+	const float denom = 4*a*b - c*c;
 	u = (e*c - 2*b*d) / denom;
 	v = (c*d - 2*e*a) / denom;
 
@@ -335,21 +335,21 @@ enum TetrahedronRegion
 
 inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, const vector3& va, const vector3& vb, const vector3& vc, const vector3& vd, float& u, float& v, float& w)
 {
-	vector3 P = p;
-	vector3 A = va;
-	vector3 B = (vb-va);
-	vector3 C = (vc-va);
-	vector3 D = (vd-va);
-	float a = B.dot(B);
-	float b = C.dot(C);
-	float c = D.dot(D);
-	float d = B.dot(C);
-	float e = B.dot(D);
-	float f = C.dot(D);
-	float g = A.dot(B) - P.dot(B);
-	float h = A.dot(C) - P.dot(C);
-	float i = A.dot(D) - P.dot(D);
-	float j = P.dot(P) - 2*P.dot(A) + A.dot(A);
+	const vector3 P = p;
+	const vector3 A = va;
+	const vector3 B = (vb-va);
+	const vector3 C = (vc-va);
+	const vector3 D = (vd-va);
+	const float a = B.dot(B);
+	const float b = C.dot(C);
+	const float c = D.dot(D);
+	const float d = B.dot(C);
+	const float e = B.dot(D);
+	const float f = C.dot(D);
+	const float g = A.dot(B) - P.dot(B);
+	const float h = A.dot(C) - P.dot(C);
+	const float i = A.dot(D) - P.dot(D);
+	const float j = P.dot(P) - 2*P.dot(A) + A.dot(A);
 	
 
 	float abcU, abcV, abdU, abdV, acdU, acdV, bcdU, bcdV;
@@ -358,9 +358,12 @@ inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, co
 	const TriangleRegion acd = ClosestPoint_TrianglePointRatio(p, va, vc, vd, acdU, acdV);
 	const TriangleRegion bcd = ClosestPoint_TrianglePointRatio(p, vb, vc, vd, bcdU, bcdV);
 
-	float denom = (a*b*c - a*f*f - b*e*e - c*d*d + 2*d*e*f);
+	// denom = (a*b*c - a*f*f - b*e*e - c*d*d + 2*d*e*f);
+	const float x = a*b*c + 2*d*e*f;
+	const float y = a*f*f + b*e*e + c*d*d;
+	
 	// corner case: 4 points provided are in a line
-	if (FloatEquals(denom, 0.f))
+	if (FloatEquals(x, y, 0.00001f))
 	{
 		const float abcDistSq = (va + (vb - va)*abcU + (vc - va)*abcV - p).magnitude_sq();
 		const float abdDistSq = (va + (vb - va)*abdU + (vd - va)*abdV - p).magnitude_sq();
@@ -397,6 +400,7 @@ inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, co
 		return regions[bcd];
 	}
 
+	const float denom = x - y;
 	// could wait to do divide until we know we need to... but easier to read this way
 	u = (-b*c*g + b*e*i + c*d*h - d*f*i - e*h*f + g*f*f) / denom;
 	v = (-a*c*h + a*f*i + c*d*g - d*e*i + h*e*e - e*g*f) / denom;
@@ -561,18 +565,6 @@ inline vector3 GetDirectionToOrigin(const vector3& a, const vector3& b, const ve
 	vector3 ao = -a;
 	vector3 n = ab.cross(ac);
 	float sign = n.dot(ao);
-
-	if (FloatEquals(sign, 0.0f))
-	{
-		// the origin lies on the triangle ABC
-		vector3 abt = ab.cross({ 0,0,1 });
-		if (abt.magnitude_sq() == 0.0f)
-		{
-			// another edge case... ab happens to have no Z component
-			return ab.cross({ 0,1,0 });
-		}
-		return abt;
-	}
 
 	return (sign < 0.0f) ? -n : n;
 }
