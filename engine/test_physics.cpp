@@ -91,6 +91,8 @@ static void CreateCircle(SceneObject& circle, const vector3& position, const vec
 	physData.m_mass = 10.0f;
 	physData.m_elasticity = 0.4f;
 	physData.m_staticFrictionCoeff = 0.4f;
+	physData.m_dynamicFrictionCoeff = 0.3f;
+	physData.m_rollingFrictionCoeff = 0.1f;
 	physData.m_momentOfInertia = 0.4f * physData.m_mass * CIRCLE_SIZE * CIRCLE_SIZE;
 	physData.m_inertiaTensor = matrix3(physData.m_momentOfInertia, 0.0f, 0.0f,
 		0.0f, physData.m_momentOfInertia, 0.0f,
@@ -100,7 +102,7 @@ static void CreateCircle(SceneObject& circle, const vector3& position, const vec
 	circle.m_phys = new Physics(circle.m_shape, physData);
 }
 
-static void CreateStaticBox(SceneObject& box, const vector3& position, float width, float depth, float height, const vector4& color)
+static void CreateStaticBox(SceneObject& box, const vector3& position, float width, float depth, float height, float staticFriction, float dynamicFriction, float rollingFriction, const vector4& color)
 {
 	box.m_color = color;
 	box.m_shape = new MeshPhysicsShape();
@@ -108,6 +110,9 @@ static void CreateStaticBox(SceneObject& box, const vector3& position, float wid
 
 	StaticPhysicsData physData;
 	physData.m_elasticity = 0.0f;
+	physData.m_staticFrictionCoeff = staticFriction;
+	physData.m_dynamicFrictionCoeff = dynamicFriction;
+	physData.m_rollingFrictionCoeff = rollingFriction;
 	physData.m_gravity = { 0.0f,0.0f,0.0f };
 	physData.m_collisionResponseType = COLLISION_RESPONSE_NONE;
 	physData.m_initialPosition = position;
@@ -118,17 +123,23 @@ static void CreateStaticBox(SceneObject& box, const vector3& position, float wid
 static void CreateWalls()
 {
 	const vector4 color = { 0.3f, 0.5f, 1.0f, 0.5f };
-	CreateStaticBox(s_walls[0], { 0.0f, 10.0f, -26.0f }, 50.0f, 2.0f, 20.0f, color);
-	CreateStaticBox(s_walls[1], { 0.0f, 10.0f, 26.0f }, 50.0f, 2.0f, 20.0f, color);
-	CreateStaticBox(s_walls[2], { -26.0f, 10.0f, 0.0f }, 2.0f, 54.0f, 20.0f, color);
-	CreateStaticBox(s_walls[3], { 26.0f, 10.0f, 0.0f }, 2.0f, 54.0f, 20.0f, color);
+	constexpr float WALL_STATIC_FRICTION = 0.3f;
+	constexpr float WALL_DYNAMIC_FRICTION = 0.2f;
+	constexpr float WALL_ROLLING_FRICTION = 0.1f;
+	CreateStaticBox(s_walls[0], { 0.0f, 10.0f, -26.0f }, 50.0f, 2.0f, 20.0f, WALL_STATIC_FRICTION, WALL_DYNAMIC_FRICTION, WALL_ROLLING_FRICTION, color);
+	CreateStaticBox(s_walls[1], { 0.0f, 10.0f, 26.0f }, 50.0f, 2.0f, 20.0f, WALL_STATIC_FRICTION, WALL_DYNAMIC_FRICTION, WALL_ROLLING_FRICTION, color);
+	CreateStaticBox(s_walls[2], { -26.0f, 10.0f, 0.0f }, 2.0f, 54.0f, 20.0f, WALL_STATIC_FRICTION, WALL_DYNAMIC_FRICTION, WALL_ROLLING_FRICTION, color);
+	CreateStaticBox(s_walls[3], { 26.0f, 10.0f, 0.0f }, 2.0f, 54.0f, 20.0f, WALL_STATIC_FRICTION, WALL_DYNAMIC_FRICTION, WALL_ROLLING_FRICTION, color);
 }
 
 void TestPhysics()
 {
 	CreateCircle(s_circles[0], { 0.0f, 20.0f, -12.0f }, { 0.0f, 0.0f, 10.0f }, { 0.0f, 1.0f, 0.0f, 0.5f });
 	CreateCircle(s_circles[1], { 1.0f, 20.0f, 12.0f }, { 0.0f, 0.0f, -10.0f }, { 1.0f, 1.0f, 0.0f, 0.5f });
-	CreateStaticBox(s_board, { 0.0f, -1.0f, 0.0f }, 50.0f, 50.0f, 2.0f, { 1.0f, 0.0f, 0.0f, 0.5f });
+	constexpr float FLOOR_STATIC_FRICTION = 0.5f;
+	constexpr float FLOOR_DYNAMIC_FRICTION = 0.4f;
+	constexpr float FLOOR_ROLLING_FRICTION = 0.1f;
+	CreateStaticBox(s_board, { 0.0f, -1.0f, 0.0f }, 50.0f, 50.0f, 2.0f, FLOOR_STATIC_FRICTION, FLOOR_DYNAMIC_FRICTION, FLOOR_ROLLING_FRICTION, { 1.0f, 0.0f, 0.0f, 0.5f });
 	CreateWalls();
 
 	PlatformParams p;

@@ -44,12 +44,15 @@ struct StaticPhysicsData
     float   m_elasticity = 0.0f;
     float   m_staticFrictionCoeff = 0.0f; // for colliding objects
     float   m_dynamicFrictionCoeff = 0.0f; // for sliding objects
+    float   m_rollingFrictionCoeff = 0.0f;
     COLLISION_RESPONSE m_collisionResponseType = COLLISION_RESPONSE_NONE;
 
     float   m_momentOfInertia = 0.0f;
     matrix3 m_inertiaTensor;
     matrix3 m_inverseInertiaTensor;
 };
+
+void Physics_WakeAll();
 
 //
 // Physics
@@ -65,14 +68,18 @@ public:
 public:
     void      Reset();
     void      Update(float dt);
+    void      UpdateRest(float dt);
+    void      WakeUp();
+    bool      IsAtRest() const { return m_atRest; }
+    bool      IsDisturbedBy(const Physics& other, const vector3& n, float dt) const;
 
     vector3 GetPosition() const { return m_position; }
-    vector3 GetRotation() const { return m_rotation; }
+    quaternion GetRotation() const { return m_orientation; }
     matrix4 GetTransform() const  { 
         // todo: should already have this...
         matrix4 transform;
         transform.translate(m_position);
-        transform.rotate(m_rotation);
+        transform.rotate(m_orientation);
         return transform;
     }
     COLLISION_RESPONSE GetCollisionResponse() const { return m_static.m_collisionResponseType; }
@@ -80,12 +87,17 @@ public:
     float GetElasticity() const { return m_static.m_elasticity; }
     float GetInverseMass() const;
     vector3 GetVelocity() const { return m_linearMomentum * GetInverseMass(); }
+    vector3 GetContactArm(const vector3& n) const;
+    vector3 GetAngularVelocity() const;
+    float GetInverseInertiaAboutAxis(const vector3& axis) const;
+    vector3 GetVelocityAtContact(const vector3& n) const;
+    float GetInverseMassAtPoint(const vector3& r, const vector3& direction) const;
     
-    void ApplyImpulseResponse(CollisionData& data, vector3 normal, vector3 otherVelocity, float otherInverseMass, float elasticity);
+    void ApplyImpulseResponse(CollisionData& data, vector3 normal, vector3 otherVelocity, vector3 otherAngularVelocity, float otherInverseMass, float elasticity, const Physics& other);
 
 #ifdef TEST_PROGRAM
-    void SetPosition(const vector3& v) { m_position = v; }
-    void SetRotation(const vector3& v) { m_rotation = v; }
+    void SetPosition(const vector3& v) { m_position = v; WakeUp(); Physics_WakeAll(); }
+    void SetRotation(const vector3& v) { m_orientation = quaternion::from_euler(v.x, v.y, v.z); WakeUp(); Physics_WakeAll(); }
 #endif
 private:
     // constant, for reference
@@ -93,9 +105,14 @@ private:
     const StaticPhysicsData  m_static;
 
     vector3   m_position;
-    vector3   m_rotation;
+    quaternion m_orientation;
     vector3   m_linearMomentum;
     vector3   m_angularMomentum;
+
+    bool      m_atRest = false;
+    float     m_restTime = 0.0f;
+    vector3   m_restPosition;
+    quaternion m_restOrientation;
 };
 
 

@@ -36,6 +36,14 @@ public:
     //    w = cos_theta;
     //}
 
+    static quaternion from_euler(float x, float y, float z)
+    {
+        const quaternion qx(sin(x * 0.5f), 0.0f, 0.0f, cos(x * 0.5f));
+        const quaternion qy(0.0f, sin(y * 0.5f), 0.0f, cos(y * 0.5f));
+        const quaternion qz(0.0f, 0.0f, sin(z * 0.5f), cos(z * 0.5f));
+        return qz * qy * qx;
+    }
+
     quaternion operator*(quaternion B) const
     {
         quaternion q;
@@ -43,6 +51,26 @@ public:
         q.y = w * B.y + y * B.w + z * B.x - x * B.z;
         q.z = w * B.z + z * B.w + x * B.y - y * B.x;
         q.w = w * B.w - x * B.x - y * B.y - z * B.z;
+        return q;
+    }
+
+    quaternion operator*(float s) const
+    {
+        quaternion q;
+        q.x = x * s;
+        q.y = y * s;
+        q.z = z * s;
+        q.w = w * s;
+        return q;
+    }
+
+    quaternion operator+(quaternion B) const
+    {
+        quaternion q;
+        q.x = x + B.x;
+        q.y = y + B.y;
+        q.z = z + B.z;
+        q.w = w + B.w;
         return q;
     }
 

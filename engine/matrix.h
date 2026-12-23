@@ -287,6 +287,13 @@ public:
 		z1 = -sin(r.y);           z2 = sin(r.x)*cos(r.y);                                 z3 = cos(r.x)*cos(r.y);
 	}
 
+	void rotate(const quaternion& q)
+	{
+		x1 = 1.0f - 2.0f * (q.y*q.y + q.z*q.z);   x2 = 2.0f * (q.x*q.y - q.w*q.z);          x3 = 2.0f * (q.x*q.z + q.w*q.y);
+		y1 = 2.0f * (q.x*q.y + q.w*q.z);          y2 = 1.0f - 2.0f * (q.x*q.x + q.z*q.z);   y3 = 2.0f * (q.y*q.z - q.w*q.x);
+		z1 = 2.0f * (q.x*q.z - q.w*q.y);          z2 = 2.0f * (q.y*q.z + q.w*q.x);          z3 = 1.0f - 2.0f * (q.x*q.x + q.y*q.y);
+	}
+
 	void set_translation(const vector3& t)
 	{
 		x4 = t.x;

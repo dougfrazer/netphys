@@ -8,13 +8,19 @@
 
 static std::vector<Physics*> s_physicsList(0);
 
+constexpr float REST_DISTANCE = 0.02f;
+constexpr float REST_ANGLE = 0.02f;
+constexpr float REST_TIME = 0.5f;
+constexpr float WAKE_SPEED = 0.04f;
+
 Physics::Physics(PhysicsShape* shape, const StaticPhysicsData& physicsData)
     : m_physicsShape(shape)
     , m_static(physicsData)
 {
     m_position = physicsData.m_initialPosition;
-    m_rotation = physicsData.m_initialRotation;
+    m_orientation = quaternion::from_euler(physicsData.m_initialRotation.x, physicsData.m_initialRotation.y, physicsData.m_initialRotation.z);
     m_linearMomentum = physicsData.m_initialVelocity * physicsData.m_mass;
+    WakeUp();
     s_physicsList.push_back(this);
 }
 
@@ -25,16 +31,114 @@ Physics::~Physics()
 
 float Physics::GetInverseMass() const
 {
-    if (m_static.m_collisionResponseType == COLLISION_RESPONSE_NONE || FloatEquals(m_static.m_mass, 0.0f))
+    if (m_atRest || m_static.m_collisionResponseType == COLLISION_RESPONSE_NONE || FloatEquals(m_static.m_mass, 0.0f))
     {
         return 0.0f;
     }
     return 1.0f / m_static.m_mass;
 }
 
-//-------------------------------------------------------------------------------------------------
-void Physics::ApplyImpulseResponse(CollisionData& data, vector3 n, vector3 otherVelocity, float otherInverseMass, float elasticity)
+vector3 Physics::GetContactArm(const vector3& n) const
 {
+    const vector3 point = m_physicsShape->GetPointFurthestInDirection(-n, GetTransform(), true);
+    return n * n.dot(point - m_position);
+}
+
+vector3 Physics::GetAngularVelocity() const
+{
+    if (GetInverseMass() == 0.0f)
+    {
+        return vector3();
+    }
+    return m_static.m_inverseInertiaTensor * m_angularMomentum;
+}
+
+float Physics::GetInverseInertiaAboutAxis(const vector3& axis) const
+{
+    if (GetInverseMass() == 0.0f)
+    {
+        return 0.0f;
+    }
+    return (m_static.m_inverseInertiaTensor * axis).dot(axis);
+}
+
+vector3 Physics::GetVelocityAtContact(const vector3& n) const
+{
+    const vector3 w = m_static.m_inverseInertiaTensor * m_angularMomentum;
+    return GetVelocity() + w.cross(GetContactArm(n));
+}
+
+float Physics::GetInverseMassAtPoint(const vector3& r, const vector3& direction) const
+{
+    if (GetInverseMass() == 0.0f)
+    {
+        return 0.0f;
+    }
+    return GetInverseMass() + ((m_static.m_inverseInertiaTensor * r.cross(direction)).cross(r)).dot(direction);
+}
+
+void Physics::WakeUp()
+{
+    m_atRest = false;
+    m_restTime = 0.0f;
+    m_restPosition = m_position;
+    m_restOrientation = m_orientation;
+}
+
+void Physics_WakeAll()
+{
+    for (auto it = s_physicsList.begin(); it != s_physicsList.end(); ++it)
+    {
+        Physics* phys = *it;
+        if (phys->IsAtRest())
+        {
+            phys->WakeUp();
+        }
+    }
+}
+
+bool Physics::IsDisturbedBy(const Physics& other, const vector3& n, float deltaTime) const
+{
+    const vector3 v = other.GetVelocityAtContact(-n) - other.m_static.m_gravity * deltaTime;
+    const float speedInto = v.dot(n);
+    const vector3 vt = v - n * speedInto;
+    return other.GetInverseMass() > 0.0f && (speedInto > WAKE_SPEED || vt.magnitude() > WAKE_SPEED);
+}
+
+void Physics::UpdateRest(float deltaTime)
+{
+    if (m_atRest)
+    {
+        return;
+    }
+
+    const quaternion turn = m_orientation * m_restOrientation.inverse();
+    const float angle = 2.0f * vector3(turn.x, turn.y, turn.z).magnitude();
+    if ((m_position - m_restPosition).magnitude() > REST_DISTANCE || angle > REST_ANGLE)
+    {
+        m_restTime = 0.0f;
+        m_restPosition = m_position;
+        m_restOrientation = m_orientation;
+        return;
+    }
+
+    m_restTime += deltaTime;
+    if (m_restTime >= REST_TIME)
+    {
+        m_atRest = true;
+        m_linearMomentum = vector3();
+        m_angularMomentum = vector3();
+    }
+}
+
+//-------------------------------------------------------------------------------------------------
+void Physics::ApplyImpulseResponse(CollisionData& data, vector3 n, vector3 otherVelocity, vector3 otherAngularVelocity, float otherInverseMass, float elasticity, const Physics& other)
+{
+    if (m_atRest)
+    {
+        return;
+    }
+
     vector3 r = data.penetrationDirection;
 
     // Attempt to move the bodies out of the collision
@@ -55,31 +159,36 @@ void Physics::ApplyImpulseResponse(CollisionData& data, vector3 n, vector3 other
     m_position = m_position + n * adjust;
 
     // apply friction
-    //if (m_static.m_staticFrictionCoeff)
-    //{
-    //    v = m_linearMomentum * (1.0f / m_static.m_mass);
-    //    velocityAtPoint = v + w.cross(r);
-    //    float relVelNormal = velocityAtPoint.dot(n);
-    //    if (!FloatEquals(relVelNormal, 0.0f))
-    //    {
-    //        vector3 vt = velocityAtPoint - n * relVelNormal; // velocity in directions other than contact normal
-    //        vt.normalize();
-    //        float it = velocityAtPoint.dot(vt);
-    //        float kt = (1.0f / m_static.m_mass) + ((m_static.m_inverseInertiaTensor * r.cross(vt)).cross(r)).dot(vt);
-    //        float frictionCoeff = m_static.m_staticFrictionCoeff * j;
-    //        float jt = clamp(-it / kt, -frictionCoeff, frictionCoeff);
-    //        m_linearMomentum = m_linearMomentum + vt * jt;
-    //        m_angularMomentum = m_angularMomentum + r.cross(vt) * jt;
-    //    }
-    //    else
-    //    {
-    //        // if the sum of all external forces on the body are non-zero, we can use that?  
-    //        // see https://en.wikipedia.org/wiki/Collision_response
-    //    }
-    //
-    //
-    //}
+    const float staticFrictionCoeff = sqrt(m_static.m_staticFrictionCoeff * other.m_static.m_staticFrictionCoeff);
+    const float dynamicFrictionCoeff = sqrt(m_static.m_dynamicFrictionCoeff * other.m_static.m_dynamicFrictionCoeff);
+    if (staticFrictionCoeff > 0.0f || dynamicFrictionCoeff > 0.0f)
+    {
+        r = GetContactArm(n);
+        v = m_linearMomentum * (1.0f / m_static.m_mass);
+        velocityAtPoint = v + w.cross(r) - otherVelocity;
+        float relVelNormal = velocityAtPoint.dot(n);
+        vector3 vt = velocityAtPoint - n * relVelNormal; // velocity in directions other than contact normal
+        if (!vt.IsNone())
+        {
+            vt = vt.normalize();
+            float it = velocityAtPoint.dot(vt);
+            float kt = GetInverseMassAtPoint(r, vt) + other.GetInverseMassAtPoint(other.GetContactArm(-n), vt);
+            float frictionCoeff = (it / kt > staticFrictionCoeff * j ? dynamicFrictionCoeff : staticFrictionCoeff) * j;
+            float jt = clamp(-it / kt, -frictionCoeff, frictionCoeff);
+            m_linearMomentum = m_linearMomentum + vt * jt;
+            m_angularMomentum = m_angularMomentum + r.cross(vt) * jt;
+        }
+    }
 
+    const float rollingFrictionCoeff = sqrt(m_static.m_rollingFrictionCoeff * other.m_static.m_rollingFrictionCoeff);
+    vector3 spin = w - otherAngularVelocity;
+    if (rollingFrictionCoeff > 0.0f && !spin.IsNone())
+    {
+        const float spinSpeed = spin.magnitude();
+        spin = spin.normalize();
+        const float stopSpin = spinSpeed / (GetInverseInertiaAboutAxis(spin) + other.GetInverseInertiaAboutAxis(spin));
+        m_angularMomentum = m_angularMomentum - spin * min(rollingFrictionCoeff * j, stopSpin);
+    }
 
 #if DEBUG_ENERGY
     if (!FloatEquals(m_static.m_mass, 0.0f))
@@ -99,10 +208,21 @@ void Physics::ApplyImpulseResponse(CollisionData& data, vector3 n, vector3 other
 //
 // $TODO continuous-advancement
 //
-void OnCollision(Collision& data, bool pushOut)
+void OnCollision(Collision& data, bool pushOut, float dt)
 {
-    const vector3 aVelocity = data.a->GetVelocity();
-    const vector3 bVelocity = data.b->GetVelocity();
+    if (data.a->IsAtRest() && data.a->IsDisturbedBy(*data.b, data.data.b_normal, dt))
+    {
+        data.a->WakeUp();
+    }
+    if (data.b->IsAtRest() && data.b->IsDisturbedBy(*data.a, data.data.a_normal, dt))
+    {
+        data.b->WakeUp();
+    }
+
+    const vector3 aVelocity = data.a->GetVelocityAtContact(data.data.b_normal);
+    const vector3 bVelocity = data.b->GetVelocityAtContact(data.data.a_normal);
+    const vector3 aAngularVelocity = data.a->GetAngularVelocity();
+    const vector3 bAngularVelocity = data.b->GetAngularVelocity();
     const float aInverseMass = data.a->GetInverseMass();
     const float bInverseMass = data.b->GetInverseMass();
     const float elasticity = max(data.a->GetElasticity(), data.b->GetElasticity());
@@ -111,7 +231,7 @@ void OnCollision(Collision& data, bool pushOut)
     {
         case COLLISION_RESPONSE_IMPULSE:
         {
-            data.a->ApplyImpulseResponse(data.data, data.data.b_normal, bVelocity, bInverseMass, elasticity);
+            data.a->ApplyImpulseResponse(data.data, data.data.b_normal, bVelocity, bAngularVelocity, bInverseMass, elasticity, *data.b);
         }
         default:
             break;
@@ -121,7 +241,7 @@ void OnCollision(Collision& data, bool pushOut)
     {
         case COLLISION_RESPONSE_IMPULSE:
         {
-            data.b->ApplyImpulseResponse(data.data, data.data.a_normal, aVelocity, aInverseMass, elasticity);
+            data.b->ApplyImpulseResponse(data.data, data.data.a_normal, aVelocity, aAngularVelocity, aInverseMass, elasticity, *data.a);
         }
         default:
             break;
@@ -145,7 +265,7 @@ std::vector<Collision> GetCollisions(std::vector<Physics*> updateList)
             CollisionParams p;
             p.a = a->GetPhysicsShape();
             #ifdef TEST_PROGRAM
-            vector3 r = a->GetRotation();
+            quaternion r = a->GetRotation();
             vector3 d = a->GetPosition();
             #endif
             p.aTransform = a->GetTransform();
@@ -174,7 +294,13 @@ void Physics_Update(float dt)
     std::vector<Collision> collisions = GetCollisions(s_physicsList);
     for (int i = 0; i < collisions.size(); i++)
     {
-        OnCollision(collisions[i], true);
+        OnCollision(collisions[i], true, dt);
+    }
+
+    for (auto it = s_physicsList.begin(); it != s_physicsList.end(); ++it)
+    {
+        Physics* phys = *it;
+        phys->UpdateRest(dt);
     }
 }
 
@@ -182,14 +308,21 @@ void Physics_Update(float dt)
 void Physics::Reset()
 {
     m_position = m_static.m_initialPosition;
-    m_rotation = m_static.m_initialRotation;
+    m_orientation = quaternion::from_euler(m_static.m_initialRotation.x, m_static.m_initialRotation.y, m_static.m_initialRotation.z);
     m_angularMomentum = { 0.0f };
     m_linearMomentum = m_static.m_initialVelocity * m_static.m_mass;
+    WakeUp();
+    Physics_WakeAll();
 }
 
 //-------------------------------------------------------------------------------------------------
 void Physics::Update(float deltaTime)
 {
+    if (m_atRest)
+    {
+        return;
+    }
+
     // update for gravity
     if (!m_static.m_gravity.IsNone())
     {
@@ -205,6 +338,7 @@ void Physics::Update(float deltaTime)
 
         // update position based on velocities
         m_position = m_position + v * deltaTime;
-        m_rotation = m_rotation + w * deltaTime;
+        const quaternion spin(w.x, w.y, w.z, 0.0f);
+        m_orientation = (m_orientation + spin * m_orientation * (0.5f * deltaTime)).normalize();
     }
 }
