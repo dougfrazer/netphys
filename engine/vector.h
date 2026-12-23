@@ -54,7 +54,7 @@ public:
         v.x = x + B.x;
         v.y = y + B.y;
         v.z = z + B.z;
-        v.w = z + B.w;
+        v.w = w + B.w;
         return v;
     }
     vector4 operator*(const float s)   const
