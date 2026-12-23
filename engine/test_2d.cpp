@@ -18,8 +18,19 @@
 
 static bool s_diffView = false;
 
-static MeshPhysicsShape s_triangle;
-static MeshPhysicsShape s_box;
+class PointsPhysicsShape : public PhysicsShape
+{
+public:
+	vector3 GetPointFurthestInDirection(const vector3& dir, const matrix4& world) const override
+	{
+		return PhysUtil_GetPointFurthestInDirection(m_points, dir, world, nullptr);
+	}
+public:
+	std::vector<vector3> m_points;
+};
+
+static PointsPhysicsShape s_triangle;
+static PointsPhysicsShape s_box;
 
 static matrix4 s_triangleTransform;
 static matrix4 s_boxTransform;
@@ -39,8 +50,8 @@ void ResetSimplex()
 	s_collisionParams.bTransform = s_boxTransform;
 	s_simplex.verts.clear();
 	s_simplex.verts.resize(1);
-	s_simplex.verts[0].A = s_triangle.GetPointFurthestInDirection({1,0,0}, s_triangleTransform, false);
-	s_simplex.verts[0].B = s_box.GetPointFurthestInDirection({-1,0,0}, s_boxTransform, false);
+	s_simplex.verts[0].A = s_triangle.GetPointFurthestInDirection({1,0,0}, s_triangleTransform);
+	s_simplex.verts[0].B = s_box.GetPointFurthestInDirection({-1,0,0}, s_boxTransform);
 	s_simplex.verts[0].p = s_simplex.verts[0].A - s_simplex.verts[0].B;
 	s_result = COLLISION_RESULT_NONE;
 	s_collisionFound = false;
@@ -131,8 +142,8 @@ static void GetMinkowskiDifference(vector3* diff)
 	{
 		for (int j = 0; j < 4; j++)
 		{
-			vector3 t = s_triangleTransform * s_triangle.m_mesh.m_vertexPos[i];
-			vector3 b = s_boxTransform * s_box.m_mesh.m_vertexPos[j];
+			vector3 t = s_triangleTransform * s_triangle.m_points[i];
+			vector3 b = s_boxTransform * s_box.m_points[j];
 			vector3 v = t - b;
 			diff[i * 4 + j] = v;
 		}
@@ -240,7 +251,7 @@ static void Draw()
 
 		// draw the minkowski difference w/ convex hull
 		MinkowskiDifference diff;
-		PhysUtil_GenerateMinkowskiDifference(s_triangle, s_triangleTransform, s_box, s_boxTransform, &diff);
+		PhysUtil_GenerateMinkowskiDifference(s_triangle.m_points, s_triangleTransform, s_box.m_points, s_boxTransform, &diff);
 
 		// draw each point
 		glColor3f(0.0f, 1.0f, 1.0f);
@@ -316,7 +327,7 @@ static void Draw()
 		glBegin(GL_LINE_LOOP);
 		for (int i = 0; i < 3; i++)
 		{
-			vector3 v = s_triangleTransform * s_triangle.m_mesh.m_vertexPos[i];
+			vector3 v = s_triangleTransform * s_triangle.m_points[i];
 			glVertex3fv((GLfloat*)&v);
 		}
 		glEnd();
@@ -325,7 +336,7 @@ static void Draw()
 		glBegin(GL_LINE_LOOP);
 		for (int i = 0; i < 4; i++)
 		{
-			vector3 v = s_boxTransform * s_box.m_mesh.m_vertexPos[i];
+			vector3 v = s_boxTransform * s_box.m_points[i];
 			glVertex3fv((GLfloat*)&v);
 		}
 		glEnd();
@@ -335,9 +346,9 @@ static void Draw()
 			const vector3 penetration_offset = -s_collisionData.penetrationDirection * s_collisionData.depth;
 
 			// to illustrate the movement, find the point furthest in penetration direction on the triangle
-			vector3 a = s_triangle.m_mesh.m_vertexPos[0];
-			vector3 b = s_triangle.m_mesh.m_vertexPos[1];
-			vector3 c = s_triangle.m_mesh.m_vertexPos[2];
+			vector3 a = s_triangle.m_points[0];
+			vector3 b = s_triangle.m_points[1];
+			vector3 c = s_triangle.m_points[2];
 			vector3 arrow_start = s_triangleTransform * ClosestPoint_TrianglePoint(penetration_offset * 10.0f, a, b, c);
 			DrawArrow(arrow_start, arrow_start + penetration_offset);
 
@@ -346,7 +357,7 @@ static void Draw()
 			glBegin(GL_LINE_LOOP);
 			for (int i = 0; i < 3; i++)
 			{
-				vector3 v = penetration_offset + (s_triangleTransform * s_triangle.m_mesh.m_vertexPos[i]);
+				vector3 v = penetration_offset + (s_triangleTransform * s_triangle.m_points[i]);
 				glVertex3fv((GLfloat*)&v);
 			}
 			glEnd();
@@ -376,14 +387,14 @@ void Test2D()
 	Platform_SetCameraPos({ 0, 0, 20 });
 	Platform_SetCameraLookAt({ 0,0,0 });
 	
-	s_triangle.m_mesh.AddVertex({ 0, 1, 0 }, {0, 0, 1});
-	s_triangle.m_mesh.AddVertex({ 4, 0, 0 }, {0, 0, 1});
-	s_triangle.m_mesh.AddVertex({ 4, 2, 0 }, {0, 0, 1});
+	s_triangle.m_points.push_back({ 0, 1, 0 });
+	s_triangle.m_points.push_back({ 4, 0, 0 });
+	s_triangle.m_points.push_back({ 4, 2, 0 });
 
-	s_box.m_mesh.AddVertex({ 0, 0, 0 }, { 0, 0, 1});
-	s_box.m_mesh.AddVertex({ 5, 0, 0 }, { 0, 0, 1});
-	s_box.m_mesh.AddVertex({ 5, 5, 0 }, { 0, 0, 1});
-	s_box.m_mesh.AddVertex({ 0, 5, 0 }, { 0, 0, 1});
+	s_box.m_points.push_back({ 0, 0, 0 });
+	s_box.m_points.push_back({ 5, 0, 0 });
+	s_box.m_points.push_back({ 5, 5, 0 });
+	s_box.m_points.push_back({ 0, 5, 0 });
 
 	ResetSimplex();
 

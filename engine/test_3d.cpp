@@ -4,7 +4,7 @@
 #include "physics.h"
 #include "lib.h"
 #include "simplex.h"
-#include "physics_shape.h"
+#include "engine_object.h"
 #include "debug_draw.h"
 #include <vector>
 
@@ -12,17 +12,8 @@
 #include <gl/GL.h>
 #include <gl/GLU.h>
 
-static struct
-{
-	MeshPhysicsShape* m_shape = nullptr;
-	Physics* m_phys = nullptr;
-} s_circle;
-
-static struct
-{
-	MeshPhysicsShape* m_shape = nullptr;
-	Physics* m_phys = nullptr;
-} s_board;
+static EngineObject* s_circle = nullptr;
+static EngineObject* s_board = nullptr;
 
 static CollisionData s_collisionData;
 static Simplex s_simplex;
@@ -35,8 +26,8 @@ static bool s_collisionFound = false;
 
 static void ResetSimplex()
 {
-	vector3 a_local = s_collisionParams.a->GetPointFurthestInDirection({1,0,0}, matrix4(), true);
-	vector3 b_local = s_collisionParams.b->GetPointFurthestInDirection({-1,0,0}, matrix4(), true);
+	vector3 a_local = s_collisionParams.a->GetPointFurthestInDirection({1,0,0}, matrix4());
+	vector3 b_local = s_collisionParams.b->GetPointFurthestInDirection({-1,0,0}, matrix4());
 	s_simplex.verts.resize(1);
 	s_simplex.verts[0].A = s_collisionParams.aTransform * a_local;
 	s_simplex.verts[0].B = s_collisionParams.bTransform * b_local;
@@ -92,26 +83,26 @@ static void HandleInput(float dt)
 	// move and rotate object
 	if (Platform_InputChangedDown(ARROW_KEY_UP))
 	{
-		s_circle.m_phys->SetPosition(s_circle.m_phys->GetPosition() + Coordinates::GetUp());
-		s_collisionParams.aTransform = s_circle.m_phys->GetTransform();
+		s_circle->m_physics.SetPosition(s_circle->m_physics.GetPosition() + Coordinates::GetUp());
+		s_collisionParams.aTransform = s_circle->m_physics.GetTransform();
 		ResetSimplex();
 	}
 	if (Platform_InputChangedDown(ARROW_KEY_DOWN))
 	{
-		s_circle.m_phys->SetPosition(s_circle.m_phys->GetPosition() + Coordinates::GetDown());
-		s_collisionParams.aTransform = s_circle.m_phys->GetTransform();
+		s_circle->m_physics.SetPosition(s_circle->m_physics.GetPosition() + Coordinates::GetDown());
+		s_collisionParams.aTransform = s_circle->m_physics.GetTransform();
 		ResetSimplex();
 	}
 	if (Platform_InputChangedDown(ARROW_KEY_LEFT))
 	{
-		s_circle.m_phys->SetPosition(s_circle.m_phys->GetPosition() + Coordinates::GetLeft());
-		s_collisionParams.aTransform = s_circle.m_phys->GetTransform();
+		s_circle->m_physics.SetPosition(s_circle->m_physics.GetPosition() + Coordinates::GetLeft());
+		s_collisionParams.aTransform = s_circle->m_physics.GetTransform();
 		ResetSimplex();
 	}
 	if (Platform_InputChangedDown(ARROW_KEY_RIGHT))
 	{
-		s_circle.m_phys->SetPosition(s_circle.m_phys->GetPosition() + Coordinates::GetRight());
-		s_collisionParams.aTransform = s_circle.m_phys->GetTransform();
+		s_circle->m_physics.SetPosition(s_circle->m_physics.GetPosition() + Coordinates::GetRight());
+		s_collisionParams.aTransform = s_circle->m_physics.GetTransform();
 		ResetSimplex();
 	}
 	if (Platform_InputChangedDown('Z'))
@@ -368,21 +359,21 @@ static void Draw()
 
 		glEnable(GL_LIGHTING);
 		{
-			matrix4 m = s_circle.m_phys->GetTransform();
+			matrix4 m = s_circle->m_physics.GetTransform();
 			m.transpose();
 			DrawParams p;
 			p.drawType = DrawType_WireFrame;
 			p.color = vector4(0.0f, 0.2f, 0.0f, 0.7f);
-			s_circle.m_shape->Draw(m, &p);
+			s_circle->m_renderMesh->Draw(m, &p);
 		}
 
 		{
-			matrix4 m = s_board.m_phys->GetTransform();
+			matrix4 m = s_board->m_physics.GetTransform();
 			m.transpose();
 			DrawParams p;
 			p.drawType = DrawType_Triangles;
 			p.color = vector4(0.2f, 0.0f, 0.0f, 0.7f);
-			s_board.m_shape->Draw(m, &p);
+			s_board->m_renderMesh->Draw(m, &p);
 		}
 	}
 
@@ -396,13 +387,13 @@ static void Draw()
 
 	if (s_collisionFound)
 	{
-		matrix4 m = s_circle.m_phys->GetTransform();
+		matrix4 m = s_circle->m_physics.GetTransform();
 		m.translate(s_collisionData.penetrationDirection * s_collisionData.depth);
 		m.transpose();
 		DrawParams p;
 		p.drawType = DrawType_WireFrame;
 		p.color = DrawColor_Blue;
-		s_circle.m_shape->Draw(m, &p);
+		s_circle->m_renderMesh->Draw(m, &p);
 	}
 
 }
@@ -410,15 +401,11 @@ static void Draw()
 static void CreateCircle()
 {
 	constexpr float CIRCLE_SIZE = 5.0f;
-	s_circle.m_shape = new MeshPhysicsShape();
-	s_circle.m_shape->CreateSphere(CIRCLE_SIZE);
+	RenderMesh* renderMesh = new RenderMesh();
+	renderMesh->CreateSphere(CIRCLE_SIZE);
 
 	StaticPhysicsData physData;
 	physData.m_gravity = { 0.0f, 0.0f, 0.0f };
-	//physData.m_initialPosition = { -1.58030558f, -6.79232216f, -0.412327528f };
-	//physData.m_initialRotation = { 0.359199494f, 20.3241673f, -0.861259818f };
-	//physData.m_initialPosition = { 0.f, 8.72999573f, 0.f };
-	//physData.m_initialRotation = { 0.f, 20.f, 0.f };
 	physData.m_initialPosition = { 0.f, 3.f, 0.f };
 	physData.m_initialRotation = { 0.f, 0.f, 0.f };
 	physData.m_mass = 10.0f;
@@ -430,13 +417,13 @@ static void CreateCircle()
 									   0.0f, 0.0f, physData.m_momentOfInertia);
 	physData.m_inverseInertiaTensor = physData.m_inertiaTensor.inv();
 	physData.m_collisionResponseType = COLLISION_RESPONSE_IMPULSE;
-	s_circle.m_phys = new Physics(s_circle.m_shape, physData);
+	s_circle = new EngineObject(new SpherePhysicsShape(CIRCLE_SIZE), physData, renderMesh);
 }
 
 static void CreateBoard()
 {
-	s_board.m_shape = new MeshPhysicsShape();
-	s_board.m_shape->CreateBox(50.f,50.f,0.1f);
+	RenderMesh* renderMesh = new RenderMesh();
+	renderMesh->CreateBox(50.f,50.f,0.1f);
 
 	StaticPhysicsData physData;
 	physData.m_elasticity = 0.0f;
@@ -445,7 +432,7 @@ static void CreateBoard()
 	physData.m_initialPosition = { 0.0f, 0.0f, 0.0f };
 	physData.m_initialRotation = { 0.0f };
 
-	s_board.m_phys = new Physics(s_board.m_shape, physData);
+	s_board = new EngineObject(new BoxPhysicsShape(50.f,50.f,0.1f), physData, renderMesh);
 }
 
 void Test3D()
@@ -453,10 +440,10 @@ void Test3D()
 	CreateCircle();
 	CreateBoard();
 
-	s_collisionParams.a = s_circle.m_shape;
-	s_collisionParams.aTransform = s_circle.m_phys->GetTransform();
-	s_collisionParams.b = s_board.m_shape;
-	s_collisionParams.bTransform = s_board.m_phys->GetTransform();
+	s_collisionParams.a = s_circle->m_physicsShape;
+	s_collisionParams.aTransform = s_circle->m_physics.GetTransform();
+	s_collisionParams.b = s_board->m_physicsShape;
+	s_collisionParams.bTransform = s_board->m_physics.GetTransform();
 	const vector3& destination = vector3();
 	s_iterCount = 0;
 

@@ -1,0 +1,67 @@
+#pragma once
+
+#include "vector.h"
+
+#include <vector>
+
+//******************************************************************************
+// Vertex - A single point (at some point this would simply be data we load)
+//******************************************************************************
+struct vertex
+{
+    vector3 pos;
+    vector3 normal;
+    bool operator==(const vertex& b) const { 
+        return pos == b.pos && normal == b.normal;
+    }
+};
+
+//******************************************************************************
+// Mesh - arbitrary vertex list (at some point this would simply be data we load)
+//******************************************************************************
+class Mesh
+{
+public:
+    void AddVertex(const vector3& pos, const vector3& normal);
+    void AddTriangle(const vector3& a, const vector3& b, const vector3& c, const vector3& n);
+public: 
+	std::vector<vector3> m_vertexPos;      //
+    std::vector<vector3> m_vertexNormals;  // should be same size as vertexPos
+    std::vector<unsigned int>     m_indices;        // index into above arrays for each point
+};
+
+//******************************************************************************
+// RenderMesh - an object that can be rendered
+//******************************************************************************
+class RenderMesh
+{
+public:
+	void Draw(const class matrix4& transform, const DrawParams* params = nullptr) const;
+
+    void CreateSphere(float radius);
+    void CreateBox(float width, float depth, float height);
+public:
+	Mesh m_mesh;
+};
+
+//******************************************************************************
+// Geometry - container class for a shape
+//******************************************************************************
+enum DrawType
+{
+	DrawType_Triangles,
+	DrawType_WireFrame,
+};
+
+static const vector4 DrawColor_Red(1.0f, 0.0f, 0.0f, 1.0f);
+static const vector4 DrawColor_Green(0.0f, 1.0f, 0.0f, 1.0f);
+static const vector4 DrawColor_Blue(0.0f, 0.0f, 1.0f, 1.0f);
+static const vector4 DrawColor_White(1.0f, 1.0f, 1.0f, 1.0f);
+
+struct DrawParams
+{
+	DrawType drawType = DrawType_Triangles;
+	vector4 color = DrawColor_White;
+	bool transparent = false;
+};
+

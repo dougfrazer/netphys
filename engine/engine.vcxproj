@@ -130,6 +130,8 @@
   <ItemGroup>
     <ClInclude Include="debug_draw.h" />
     <ClInclude Include="physics_shape.h" />
+    <ClInclude Include="render_mesh.h" />
+    <ClInclude Include="engine_object.h" />
     <ClInclude Include="lib.h" />
     <ClInclude Include="matrix.h" />
     <ClInclude Include="physics.h" />
@@ -146,6 +148,7 @@
     <ClCompile Include="collision_detection.cpp" />
     <ClCompile Include="debug_draw.cpp" />
     <ClCompile Include="physics_shape.cpp" />
+    <ClCompile Include="render_mesh.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="physics.cpp" />
     <ClCompile Include="physics_util.cpp" />

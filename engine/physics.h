@@ -69,11 +69,13 @@ public:
     void      Reset();
     void      Update(float dt);
     void      UpdateRest(float dt);
+    void      AdvanceSweep(float time);
     void      WakeUp();
     bool      IsAtRest() const { return m_atRest; }
     bool      IsDisturbedBy(const Physics& other, const vector3& n, float dt) const;
 
     vector3 GetPosition() const { return m_position; }
+    vector3 GetSweepStart() const { return m_sweepStart; }
     quaternion GetRotation() const { return m_orientation; }
     matrix4 GetTransform() const  { 
         // todo: should already have this...
@@ -105,6 +107,7 @@ private:
     const StaticPhysicsData  m_static;
 
     vector3   m_position;
+    vector3   m_sweepStart;
     quaternion m_orientation;
     vector3   m_linearMomentum;
     vector3   m_angularMomentum;

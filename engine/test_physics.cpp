@@ -6,12 +6,11 @@
 #include "physics.h"
 #include "lib.h"
 #include "simplex.h"
-#include "physics_shape.h"
+#include "engine_object.h"
 
 struct SceneObject
 {
-	MeshPhysicsShape* m_shape = nullptr;
-	Physics* m_phys = nullptr;
+	EngineObject* m_engineObject = nullptr;
 	vector4 m_color;
 };
 
@@ -52,13 +51,13 @@ static void Update(float dt)
 
 static void DrawObject(const SceneObject& object, DrawType drawType, bool transparent)
 {
-	matrix4 m = object.m_phys->GetTransform();
+	matrix4 m = object.m_engineObject->m_physics.GetTransform();
 	m.transpose();
 	DrawParams p;
 	p.drawType = drawType;
 	p.color = object.m_color;
 	p.transparent = transparent;
-	object.m_shape->Draw(m, &p);
+	object.m_engineObject->m_renderMesh->Draw(m, &p);
 }
 
 static void Draw()
@@ -79,9 +78,9 @@ static void Draw()
 static void CreateCircle(SceneObject& circle, const vector3& position, const vector3& velocity, const vector4& color)
 {
 	circle.m_color = color;
-	circle.m_shape = new MeshPhysicsShape();
 	constexpr float CIRCLE_SIZE = 5.0f;
-	circle.m_shape->CreateSphere(CIRCLE_SIZE);
+	RenderMesh* renderMesh = new RenderMesh();
+	renderMesh->CreateSphere(CIRCLE_SIZE);
 
 	StaticPhysicsData physData;
 	physData.m_gravity = { 0.0f,-9.8f, 0.0f };
@@ -99,14 +98,14 @@ static void CreateCircle(SceneObject& circle, const vector3& position, const vec
 		0.0f, 0.0f, physData.m_momentOfInertia);
 	physData.m_inverseInertiaTensor = physData.m_inertiaTensor.inv();
 	physData.m_collisionResponseType = COLLISION_RESPONSE_IMPULSE;
-	circle.m_phys = new Physics(circle.m_shape, physData);
+	circle.m_engineObject = new EngineObject(new SpherePhysicsShape(CIRCLE_SIZE), physData, renderMesh);
 }
 
 static void CreateStaticBox(SceneObject& box, const vector3& position, float width, float depth, float height, float staticFriction, float dynamicFriction, float rollingFriction, const vector4& color)
 {
 	box.m_color = color;
-	box.m_shape = new MeshPhysicsShape();
-	box.m_shape->CreateBox(width, depth, height);
+	RenderMesh* renderMesh = new RenderMesh();
+	renderMesh->CreateBox(width, depth, height);
 
 	StaticPhysicsData physData;
 	physData.m_elasticity = 0.0f;
@@ -117,7 +116,7 @@ static void CreateStaticBox(SceneObject& box, const vector3& position, float wid
 	physData.m_collisionResponseType = COLLISION_RESPONSE_NONE;
 	physData.m_initialPosition = position;
 
-	box.m_phys = new Physics(box.m_shape, physData);
+	box.m_engineObject = new EngineObject(new BoxPhysicsShape(width, depth, height), physData, renderMesh);
 }
 
 static void CreateWalls()

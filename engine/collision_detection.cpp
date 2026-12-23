@@ -127,6 +127,12 @@ static void SolveTetrahedron(Simplex& simplex)
 	const vector3& vc = simplex.verts[2].p;
 	const vector3& vd = simplex.verts[3].p;
 
+	constexpr float ORIGIN_TOLERANCE = 0.0001f;
+	if (vector3::Equals(ClosestPoint_TrianglePoint(vector3(), va, vb, vc), vector3(), ORIGIN_TOLERANCE))
+	{
+		return;
+	}
+
 	float u,v,w;
 	TetrahedronRegion region = ClosestPoint_TetrahedronPointRatio(vector3(), va, vb, vc, vd, u, v, w);
 
@@ -423,12 +429,18 @@ static bool FindIntersectionPointsStep(const CollisionParams& params, Simplex& s
 	GetClosestNormalAwayFromOrigin(simplex, is3D, &normal, &distance, &simplex_a, &simplex_b, &face_index);
 
 	constexpr float TOLERANCE = 0.01f;
+	constexpr float SUPPORT_TOLERANCE = 0.0005f;
 	if (is3D || distance > TOLERANCE)
 	{
 		// Second: try and expand the simplex by 'pushing out' that edge in the direction of its normal
-		const vector3 a_support = params.a->GetPointFurthestInDirection(normal, params.aTransform, is3D);
-		const vector3 b_support = params.b->GetPointFurthestInDirection(-normal, params.bTransform, is3D);
+		const vector3 a_support = params.a->GetPointFurthestInDirection(normal, params.aTransform);
+		const vector3 b_support = params.b->GetPointFurthestInDirection(-normal, params.bTransform);
 		const vector3 support = a_support - b_support;
+
+		if (is3D && support.dot(normal) - distance < SUPPORT_TOLERANCE)
+		{
+			closeEnough = true;
+		}
 
 		// Third: Given the new point that we found (the position furthest away from the closest edge to the origin)
 		//        if that point is already in our simplex, then the edge we have found must be on the exterior hull 
@@ -436,8 +448,8 @@ static bool FindIntersectionPointsStep(const CollisionParams& params, Simplex& s
 		//        and the penetration direction is the normal to this edge
 		for (int i = 0; i < simplex.verts.size(); i++)
 		{
-			if (vector3::Equals(a_support, simplex.verts[i].A, TOLERANCE) &&
-				vector3::Equals(b_support, simplex.verts[i].B, TOLERANCE))
+			if (vector3::Equals(a_support, simplex.verts[i].A, SUPPORT_TOLERANCE) &&
+				vector3::Equals(b_support, simplex.verts[i].B, SUPPORT_TOLERANCE))
 			{
 				// if we already added this support point, then the last iteration must have found
 				// the same support point being the closest to the origin, and we must have reached our
@@ -659,8 +671,8 @@ COLLISION_RESULT DetectCollisionStep(const CollisionParams& params, bool is3D, S
 	//       there might be an optimization here where we pass in the last point we considered and 
 	//       only look at points adjacent to it and pick the next furthest point, rather than
 	//       iterating the entire vertex list
-	vector3 a_support = params.a->GetPointFurthestInDirection(d, params.aTransform, is3D);
-	vector3 b_support = params.b->GetPointFurthestInDirection(-d, params.bTransform, is3D);
+	vector3 a_support = params.a->GetPointFurthestInDirection(d, params.aTransform);
+	vector3 b_support = params.b->GetPointFurthestInDirection(-d, params.bTransform);
 	vector3 support = a_support - b_support;
 	if (d.dot(support) < 0)
 	{
@@ -697,12 +709,12 @@ bool DetectCollision(const CollisionParams& params, bool is3D, CollisionData* ou
 
 	// start with any point in the geometries
 	simplex.verts.resize(1);
-	simplex.verts[0].A = params.a->GetPointFurthestInDirection({ 1,1,1 }, params.aTransform, is3D);
-	simplex.verts[0].B = params.b->GetPointFurthestInDirection({ -1,-1,-1 }, params.bTransform, is3D);
+	simplex.verts[0].A = params.a->GetPointFurthestInDirection({ 1,1,1 }, params.aTransform);
+	simplex.verts[0].B = params.b->GetPointFurthestInDirection({ -1,-1,-1 }, params.bTransform);
 	simplex.verts[0].p = simplex.verts[0].A - simplex.verts[0].B;
 
 	const vector3 destination = { 0.0f, 0.0f, 0.0f }; // origin
-	constexpr int maxIterations = 20;
+	constexpr int maxIterations = 64;
 	int iterCount = 0;
 	COLLISION_RESULT result = COLLISION_RESULT_CONTINUE;
 	while (result == COLLISION_RESULT_CONTINUE && iterCount++ < maxIterations)

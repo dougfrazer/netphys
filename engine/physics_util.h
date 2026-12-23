@@ -1,6 +1,8 @@
 #pragma once
 
-#include "physics_shape.h"
+#include "vector.h"
+#include "matrix.h"
+#include <vector>
 
 vector3 PhysUtil_GetPointFurthestInDirection(
 	const std::vector<vector3>& points, 
@@ -17,7 +19,7 @@ struct MinkowskiDifference
 };
 
 void PhysUtil_GenerateMinkowskiDifference(
-	const MeshPhysicsShape& a, const matrix4& a_transform,
-	const MeshPhysicsShape& b, const matrix4& b_transform,
+	const std::vector<vector3>& a_points, const matrix4& a_transform,
+	const std::vector<vector3>& b_points, const matrix4& b_transform,
 	MinkowskiDifference* outDiff);
 #endif

@@ -12,12 +12,15 @@ constexpr float REST_DISTANCE = 0.02f;
 constexpr float REST_ANGLE = 0.02f;
 constexpr float REST_TIME = 0.5f;
 constexpr float WAKE_SPEED = 0.04f;
+constexpr float SWEEP_STEP = 0.1f;
+constexpr int MAX_SWEEPS = 32;
 
 Physics::Physics(PhysicsShape* shape, const StaticPhysicsData& physicsData)
     : m_physicsShape(shape)
     , m_static(physicsData)
 {
     m_position = physicsData.m_initialPosition;
+    m_sweepStart = m_position;
     m_orientation = quaternion::from_euler(physicsData.m_initialRotation.x, physicsData.m_initialRotation.y, physicsData.m_initialRotation.z);
     m_linearMomentum = physicsData.m_initialVelocity * physicsData.m_mass;
     WakeUp();
@@ -40,7 +43,7 @@ float Physics::GetInverseMass() const
 
 vector3 Physics::GetContactArm(const vector3& n) const
 {
-    const vector3 point = m_physicsShape->GetPointFurthestInDirection(-n, GetTransform(), true);
+    const vector3 point = m_physicsShape->GetPointFurthestInDirection(-n, GetTransform());
     return n * n.dot(point - m_position);
 }
 
@@ -281,6 +284,98 @@ std::vector<Collision> GetCollisions(std::vector<Physics*> updateList)
 }
 
 //-------------------------------------------------------------------------------------------------
+static bool GetSweptCollision(Physics* a, Physics* b, Collision& outCollision, float& outTime)
+{
+    const SpherePhysicsShape* sphere = dynamic_cast<const SpherePhysicsShape*>(a->GetPhysicsShape());
+    if (!sphere)
+    {
+        return false;
+    }
+
+    const vector3 end = a->GetPosition();
+    const vector3 motion = (end - a->GetSweepStart()) - (b->GetPosition() - b->GetSweepStart());
+    const vector3 start = end - motion;
+    const float step = SWEEP_STEP * sphere->m_radius;
+    const float distance = motion.magnitude();
+    if (distance <= step)
+    {
+        return false;
+    }
+
+    CollisionParams p;
+    p.b = b->GetPhysicsShape();
+    p.bTransform = b->GetTransform();
+
+    const CapsulePhysicsShape capsule(sphere->m_radius, start, end);
+    p.a = &capsule;
+    if (!DetectCollision(p, true, nullptr))
+    {
+        return false;
+    }
+
+    const float timeStep = step / distance;
+    float missTime = 0.0f;
+    float hitTime = 1.0f;
+    while (hitTime - missTime > timeStep)
+    {
+        const float time = (missTime + hitTime) * 0.5f;
+        const CapsulePhysicsShape partial(sphere->m_radius, start, start + motion * time);
+        p.a = &partial;
+        if (DetectCollision(p, true, nullptr))
+        {
+            hitTime = time;
+        }
+        else
+        {
+            missTime = time;
+        }
+    }
+
+    p.a = sphere;
+    for (float time = hitTime; time <= 1.0f; time += timeStep)
+    {
+        CollisionData data;
+        p.aTransform.set_translation(start + motion * time);
+        if (DetectCollision(p, true, &data) && data.success)
+        {
+            const float speedInto = motion.dot(data.a_normal);
+            if (speedInto <= 0.0f)
+            {
+                return false;
+            }
+            data.depth += speedInto * (1.0f - time);
+            outCollision = { a, b, data };
+            outTime = time;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool GetFirstSweptCollision(const std::vector<Physics*>& updateList, Collision& outCollision, float& outTime)
+{
+    bool found = false;
+    for (auto it = updateList.begin(); it != updateList.end(); ++it)
+    {
+        for (auto innerIt = it + 1; innerIt != updateList.end(); ++innerIt)
+        {
+            Physics* a = *it;
+            Physics* b = *innerIt;
+            if (a->GetInverseMass() == 0.0f && b->GetInverseMass() == 0.0f)
+                continue;
+            Collision collision;
+            float time;
+            if ((GetSweptCollision(a, b, collision, time) || GetSweptCollision(b, a, collision, time)) && (!found || time < outTime))
+            {
+                found = true;
+                outCollision = collision;
+                outTime = time;
+            }
+        }
+    }
+    return found;
+}
+
 void Physics_Update(float dt)
 {
     // update the objects dynamic physics state for the time passed
@@ -288,6 +383,17 @@ void Physics_Update(float dt)
     {
         Physics* phys = *it;
         phys->Update(dt);
+    }
+
+    Collision swept;
+    float sweptTime;
+    for (int i = 0; i < MAX_SWEEPS && GetFirstSweptCollision(s_physicsList, swept, sweptTime); i++)
+    {
+        for (auto it = s_physicsList.begin(); it != s_physicsList.end(); ++it)
+        {
+            (*it)->AdvanceSweep(sweptTime);
+        }
+        OnCollision(swept, true, dt);
     }
 
     // Check for collisions and apply responses to collisions
@@ -316,8 +422,15 @@ void Physics::Reset()
 }
 
 //-------------------------------------------------------------------------------------------------
+void Physics::AdvanceSweep(float time)
+{
+    m_sweepStart = m_sweepStart + (m_position - m_sweepStart) * time;
+}
+
 void Physics::Update(float deltaTime)
 {
+    m_sweepStart = m_position;
+
     if (m_atRest)
     {
         return;
