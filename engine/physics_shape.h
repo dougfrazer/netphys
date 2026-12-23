@@ -49,6 +49,7 @@ struct DrawParams
 {
     DrawType drawType = DrawType_Triangles;
 	vector4 color = DrawColor_White;
+	bool transparent = false;
 };
 
 class PhysicsShape

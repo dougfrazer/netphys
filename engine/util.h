@@ -20,7 +20,7 @@ inline LineRegion ClosestPoint_LinePointRatio(const vector3& p, const vector3& a
 	const vector3 ap = p - a;
 	const vector3 ab = b - a;
 
-	u = ap.dot(ab) / ab.dot(ab);
+	u = ab.dot(ab) > 0.0f ? ap.dot(ab) / ab.dot(ab) : 0.0f;
 
 	if (u <= 0.0f)
 	{
@@ -159,50 +159,74 @@ inline TriangleRegion ClosestPoint_TrianglePointRatio(const vector3& p, const ve
 	float f = A.dot(A) - 2*p.dot(A) + p.dot(p);
 
 	float denom = 4*a*b - c*c;
+	// Corner case: 3 points provided are in a line
+	if (FloatEquals(denom, 0.0f))
+	{
+		const LineRegion abRegion = ClosestPoint_LinePointRatio(p, va, vb, u);
+		const LineRegion acRegion = ClosestPoint_LinePointRatio(p, va, vc, v);
+		if (LinePointDistanceSq(p, va, vb) <= LinePointDistanceSq(p, va, vc))
+		{
+			v = 0.0f;
+			if (abRegion == LineRegion_A) return TriangleRegion_A;
+			if (abRegion == LineRegion_B) return TriangleRegion_B;
+			return TriangleRegion_AB;
+		}
+		u = 0.0f;
+		if (acRegion == LineRegion_A) return TriangleRegion_A;
+		if (acRegion == LineRegion_B) return TriangleRegion_C;
+		return TriangleRegion_AC;
+	}
+	
 	assert(!FloatEquals(denom, 0.0f));
 	assert(!FloatEquals(b, 0.0f));
 
 	u = (e*c - 2*b*d) / denom;
 	v = (c*d - 2*e*a) / denom;
 
-	if (FloatLessThanEquals(u, 0.0f) && FloatLessThanEquals(v, 0.0f))
+	float ab, ac, bc;
+	ClosestPoint_LinePointRatio(p, va, vb, ab);
+	ClosestPoint_LinePointRatio(p, va, vc, ac);
+	ClosestPoint_LinePointRatio(p, vb, vc, bc);
+
+	if (ab <= 0.0f && ac <= 0.0f)
 	{
 		u = 0.0f;
 		v = 0.0f;
 		return TriangleRegion_A;
 	}
 
-	if (FloatLessThanEquals(v,0.0f) && FloatGreaterThanEquals(u,1.0f))
+	if (ab >= 1.0f && bc <= 0.0f)
 	{
 		u = 1.0f;
 		v = 0.0f;
 		return TriangleRegion_B;
 	}
 
-	if (FloatLessThanEquals(u,0.0f) && FloatGreaterThanEquals(v,1.0f))
+	if (ac >= 1.0f && bc >= 1.0f)
 	{
 		u = 0.0f;
 		v = 1.0f;
 		return TriangleRegion_C;
 	}
 
-	if (FloatLessThanEquals(v,0.0f) && u > 0.0f && FloatLessThanEquals(u, 1.0f))
+	if (v <= 0.0f && ab > 0.0f && ab < 1.0f)
 	{
+		u = ab;
 		v = 0.0f;
 		return TriangleRegion_AB;
 	}
 
-	if (FloatLessThanEquals(u, 0.0f) && v > 0.0f && FloatLessThanEquals(v, 1.0f))
+	if (u <= 0.0f && ac > 0.0f && ac < 1.0f)
 	{
 		u = 0.0f;
+		v = ac;
 		return TriangleRegion_AC;
 	}
 
-	if (u + v > 1.0f)
+	if (u + v >= 1.0f && bc > 0.0f && bc < 1.0f)
 	{
-		float denom = 1.0f / (u + v);
-		u *= denom;
-		v *= denom;
+		u = 1.0f - bc;
+		v = bc;
 		return TriangleRegion_BC;
 	}
 
@@ -328,11 +352,49 @@ inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, co
 	float j = P.dot(P) - 2*P.dot(A) + A.dot(A);
 	
 
+	float abcU, abcV, abdU, abdV, acdU, acdV, bcdU, bcdV;
+	const TriangleRegion abc = ClosestPoint_TrianglePointRatio(p, va, vb, vc, abcU, abcV);
+	const TriangleRegion abd = ClosestPoint_TrianglePointRatio(p, va, vb, vd, abdU, abdV);
+	const TriangleRegion acd = ClosestPoint_TrianglePointRatio(p, va, vc, vd, acdU, acdV);
+	const TriangleRegion bcd = ClosestPoint_TrianglePointRatio(p, vb, vc, vd, bcdU, bcdV);
+
 	float denom = (a*b*c - a*f*f - b*e*e - c*d*d + 2*d*e*f);
+	// corner case: 4 points provided are in a line
 	if (FloatEquals(denom, 0.f))
 	{
-		// malformed input?  all points in a line? we definately can't continue and divide by zero
-		return TetrahedronRegion_None;
+		const float abcDistSq = (va + (vb - va)*abcU + (vc - va)*abcV - p).magnitude_sq();
+		const float abdDistSq = (va + (vb - va)*abdU + (vd - va)*abdV - p).magnitude_sq();
+		const float acdDistSq = (va + (vc - va)*acdU + (vd - va)*acdV - p).magnitude_sq();
+		const float bcdDistSq = (vb + (vc - vb)*bcdU + (vd - vb)*bcdV - p).magnitude_sq();
+		if (abcDistSq <= abdDistSq && abcDistSq <= acdDistSq && abcDistSq <= bcdDistSq)
+		{
+			const TetrahedronRegion regions[] = { TetrahedronRegion_ABC, TetrahedronRegion_A, TetrahedronRegion_B, TetrahedronRegion_C, TetrahedronRegion_AB, TetrahedronRegion_AC, TetrahedronRegion_BC };
+			u = abcU;
+			v = abcV;
+			w = 0.0f;
+			return regions[abc];
+		}
+		if (abdDistSq <= acdDistSq && abdDistSq <= bcdDistSq)
+		{
+			const TetrahedronRegion regions[] = { TetrahedronRegion_ABD, TetrahedronRegion_A, TetrahedronRegion_B, TetrahedronRegion_D, TetrahedronRegion_AB, TetrahedronRegion_AD, TetrahedronRegion_BD };
+			u = abdU;
+			v = 0.0f;
+			w = abdV;
+			return regions[abd];
+		}
+		if (acdDistSq <= bcdDistSq)
+		{
+			const TetrahedronRegion regions[] = { TetrahedronRegion_ACD, TetrahedronRegion_A, TetrahedronRegion_C, TetrahedronRegion_D, TetrahedronRegion_AC, TetrahedronRegion_AD, TetrahedronRegion_CD };
+			u = 0.0f;
+			v = acdU;
+			w = acdV;
+			return regions[acd];
+		}
+		const TetrahedronRegion regions[] = { TetrahedronRegion_BCD, TetrahedronRegion_B, TetrahedronRegion_C, TetrahedronRegion_D, TetrahedronRegion_BC, TetrahedronRegion_BD, TetrahedronRegion_CD };
+		u = 1.0f - bcdU - bcdV;
+		v = bcdU;
+		w = bcdV;
+		return regions[bcd];
 	}
 
 	// could wait to do divide until we know we need to... but easier to read this way
@@ -341,7 +403,7 @@ inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, co
 	w = (-a*b*i + a*h*f + b*e*g + i*d*d - d*e*h - d*g*f) / denom;
 	
 	// region A
-	if (u <= 0.0f && v <= 0.0f && w <= 0.0f)
+	if (abc == TriangleRegion_A && abd == TriangleRegion_A && acd == TriangleRegion_A)
 	{
 		u = 0.0f;
 		v = 0.0f;
@@ -349,7 +411,7 @@ inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, co
 		return TetrahedronRegion_A;
 	}
 	// region B
-	if (u >= 1.0f && v <= 0.0f && w <= 0.0f)
+	if (abc == TriangleRegion_B && abd == TriangleRegion_B && bcd == TriangleRegion_A)
 	{
 		u = 1.0f;
 		v = 0.0f;
@@ -357,7 +419,7 @@ inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, co
 		return TetrahedronRegion_B;
 	}
 	// region C
-	if (u <= 0.0f && v >= 1.0f && w <= 0.0f)
+	if (abc == TriangleRegion_C && acd == TriangleRegion_B && bcd == TriangleRegion_B)
 	{
 		u = 0.0f;
 		v = 1.0f;
@@ -365,7 +427,7 @@ inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, co
 		return TetrahedronRegion_C;
 	}
 	// region D
-	if (u <= 0.0f && v <= 0.0f && w >= 1.0f)
+	if (abd == TriangleRegion_C && acd == TriangleRegion_C && bcd == TriangleRegion_C)
 	{
 		u = 0.0f;
 		v = 0.0f;
@@ -373,80 +435,87 @@ inline TetrahedronRegion ClosestPoint_TetrahedronPointRatio(const vector3& p, co
 		return TetrahedronRegion_D;
 	}
 	// region AB
-	if (u >= 0.0f && u <= 1.0f && v <= 0.0f && w <= 0.0f)
+	if (abc == TriangleRegion_AB && abd == TriangleRegion_AB)
 	{
+		u = abcU;
 		v = 0.0f;
 		w = 0.0f;
 		return TetrahedronRegion_AB;
 	}
 	// region AC
-	if (u <= 0.0f && v >= 0.0f && v <= 1.0f && w <= 0.0f)
+	if (abc == TriangleRegion_AC && acd == TriangleRegion_AB)
 	{
 		u = 0.0f;
+		v = abcV;
 		w = 0.0f;
 		return TetrahedronRegion_AC;
 	}
 	// region AD
-	if (u <= 0.0f && v <= 0.0f && w >= 0.0f && w <= 1.0f)
+	if (abd == TriangleRegion_AC && acd == TriangleRegion_AC)
 	{
 		u = 0.0f;
 		v = 0.0f;
+		w = abdV;
 		return TetrahedronRegion_AD;
 	}
 
 	// either region BC or ABC
-	if (u >= 0.0f && v >= 0.0f && w <= 0.0f)
+	if (abc == TriangleRegion_BC && bcd == TriangleRegion_AB)
 	{
+		u = abcU;
+		v = abcV;
 		w = 0.0f;
-		if (u + v >= 1.0f)
-		{
-			float divisor = u + v;
-			u = u / divisor;
-			v = v / divisor;
-			return TetrahedronRegion_BC;
-		}
+		return TetrahedronRegion_BC;
+	}
+	if (abc == TriangleRegion_ABC && w <= 0.0f)
+	{
+		u = abcU;
+		v = abcV;
+		w = 0.0f;
 		return TetrahedronRegion_ABC;
 	}
 
 	// either region BD or ABD
-	if (u >= 0.0f && v <= 0.0f && w >= 0.0f)
+	if (abd == TriangleRegion_BC && bcd == TriangleRegion_AC)
 	{
+		u = abdU;
 		v = 0.0f;
-		if (u + w >= 1.0f)
-		{
-			float divisor = u + w;
-			u = u / divisor;
-			w = w / divisor;
-			return TetrahedronRegion_BD;
-		}
+		w = abdV;
+		return TetrahedronRegion_BD;
+	}
+	if (abd == TriangleRegion_ABC && v <= 0.0f)
+	{
+		u = abdU;
+		v = 0.0f;
+		w = abdV;
 		return TetrahedronRegion_ABD;
 	}
 
 	// either CD or ACD
-	if (u <= 0.0f && v >= 0.0f && w >= 0.0f)
+	if (acd == TriangleRegion_BC && bcd == TriangleRegion_BC)
 	{
 		u = 0.0f;
-		if (v + w > 1.0f)
-		{
-			float divisor = v + w;
-			v = v / divisor;
-			w = w / divisor;
-			return TetrahedronRegion_CD;
-		}
+		v = acdU;
+		w = acdV;
+		return TetrahedronRegion_CD;
+	}
+	if (acd == TriangleRegion_ABC && u <= 0.0f)
+	{
+		u = 0.0f;
+		v = acdU;
+		w = acdV;
 		return TetrahedronRegion_ACD;
 	}
 
-	assert(u > 0.0f && v > 0.0f && w > 0.0f);
-
-	if (u + v + w > 1.0f)
+	if (bcd == TriangleRegion_ABC && u + v + w >= 1.0f)
 	{
-		float divisor = u + v + w;
-		u = u / divisor;
-		v = v / divisor;
-		w = w / divisor;
+		u = 1.0f - bcdU - bcdV;
+		v = bcdU;
+		w = bcdV;
 		return TetrahedronRegion_BCD;
 	}
 
+	assert(u > 0.0f && v > 0.0f && w > 0.0f);
 	assert(u < 1.0f && v < 1.0f && w < 1.0f);
 
 	// if we got here there is a positive contribution of all edges

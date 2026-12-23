@@ -58,6 +58,8 @@ static void SolveTriangle(Simplex& simplex)
 	const vector3& va = simplex.verts[0].p;
 	const vector3& vb = simplex.verts[1].p;
 	const vector3& vc = simplex.verts[2].p;
+	// Make sure the three points are not colinear
+	assert(!FloatEquals((vb - va).cross(vc - va).magnitude_sq(), 0.0f));
 	float u,v;
 	TriangleRegion region = ClosestPoint_TrianglePointRatio(vector3(), va, vb, vc, u, v);
 	switch (region)

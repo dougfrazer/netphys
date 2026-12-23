@@ -14,6 +14,7 @@ Physics::Physics(PhysicsShape* shape, const StaticPhysicsData& physicsData)
 {
     m_position = physicsData.m_initialPosition;
     m_rotation = physicsData.m_initialRotation;
+    m_linearMomentum = physicsData.m_initialVelocity * physicsData.m_mass;
     s_physicsList.push_back(this);
 }
 
@@ -22,9 +23,17 @@ Physics::~Physics()
     // TODO: remove them from the list
 }
 
+float Physics::GetInverseMass() const
+{
+    if (m_static.m_collisionResponseType == COLLISION_RESPONSE_NONE || FloatEquals(m_static.m_mass, 0.0f))
+    {
+        return 0.0f;
+    }
+    return 1.0f / m_static.m_mass;
+}
 
 //-------------------------------------------------------------------------------------------------
-void Physics::ApplyImpulseResponse(CollisionData& data, vector3 n)
+void Physics::ApplyImpulseResponse(CollisionData& data, vector3 n, vector3 otherVelocity, float otherInverseMass, float elasticity)
 {
     vector3 r = data.penetrationDirection;
 
@@ -34,15 +43,15 @@ void Physics::ApplyImpulseResponse(CollisionData& data, vector3 n)
 
     // Apply the forces to the bodies
     // rigid body impulse response
-    vector3 velocityAtPoint = v + w.cross(r);
-    float i = -(1.0f + m_static.m_elasticity) * velocityAtPoint.dot(n);
-    float k = (1.0f / m_static.m_mass) + ((m_static.m_inverseInertiaTensor * r.cross(n)).cross(r)).dot(n);
+    vector3 velocityAtPoint = v + w.cross(r) - otherVelocity;
+    float i = max(0.0f, -(1.0f + elasticity) * velocityAtPoint.dot(n));
+    float k = (1.0f / m_static.m_mass) + otherInverseMass + ((m_static.m_inverseInertiaTensor * r.cross(n)).cross(r)).dot(n);
     float j = i / k;
     m_linearMomentum = m_linearMomentum + n * j;
     m_angularMomentum = m_angularMomentum + r.cross(n) * j;
 
     // now adjust the position so it is no longer colliding
-    const float adjust = data.depth * 1.01f;
+    const float adjust = data.depth * 1.01f * GetInverseMass() / (GetInverseMass() + otherInverseMass);
     m_position = m_position + n * adjust;
 
     // apply friction
@@ -92,11 +101,17 @@ void Physics::ApplyImpulseResponse(CollisionData& data, vector3 n)
 //
 void OnCollision(Collision& data, bool pushOut)
 {
+    const vector3 aVelocity = data.a->GetVelocity();
+    const vector3 bVelocity = data.b->GetVelocity();
+    const float aInverseMass = data.a->GetInverseMass();
+    const float bInverseMass = data.b->GetInverseMass();
+    const float elasticity = max(data.a->GetElasticity(), data.b->GetElasticity());
+
     switch (data.a->GetCollisionResponse())
     {
         case COLLISION_RESPONSE_IMPULSE:
         {
-            data.a->ApplyImpulseResponse(data.data, data.data.b_normal);
+            data.a->ApplyImpulseResponse(data.data, data.data.b_normal, bVelocity, bInverseMass, elasticity);
         }
         default:
             break;
@@ -106,7 +121,7 @@ void OnCollision(Collision& data, bool pushOut)
     {
         case COLLISION_RESPONSE_IMPULSE:
         {
-            data.b->ApplyImpulseResponse(data.data, data.data.a_normal);
+            data.b->ApplyImpulseResponse(data.data, data.data.a_normal, aVelocity, aInverseMass, elasticity);
         }
         default:
             break;
@@ -124,6 +139,8 @@ std::vector<Collision> GetCollisions(std::vector<Physics*> updateList)
                 continue; // can't collide with yourself
             Physics* a = *it;
             Physics* b = *innerIt;
+            if (a->GetInverseMass() == 0.0f && b->GetInverseMass() == 0.0f)
+                continue;
             CollisionData collisionData;
             CollisionParams p;
             p.a = a->GetPhysicsShape();
@@ -137,7 +154,6 @@ std::vector<Collision> GetCollisions(std::vector<Physics*> updateList)
             if (DetectCollision(p, true, &collisionData))
             {
                 collisions.push_back({ *it, *innerIt, collisionData });
-                break;
             }
         }
     }
@@ -168,7 +184,7 @@ void Physics::Reset()
     m_position = m_static.m_initialPosition;
     m_rotation = m_static.m_initialRotation;
     m_angularMomentum = { 0.0f };
-    m_linearMomentum = { 0.0f };
+    m_linearMomentum = m_static.m_initialVelocity * m_static.m_mass;
 }
 
 //-------------------------------------------------------------------------------------------------

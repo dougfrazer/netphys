@@ -38,6 +38,7 @@ struct StaticPhysicsData
     vector3 m_gravity;
     vector3 m_initialPosition;
     vector3 m_initialRotation;
+    vector3 m_initialVelocity;
 
     float   m_mass = 0.0f;
     float   m_elasticity = 0.0f;
@@ -76,8 +77,11 @@ public:
     }
     COLLISION_RESPONSE GetCollisionResponse() const { return m_static.m_collisionResponseType; }
     const PhysicsShape* GetPhysicsShape() const { return m_physicsShape; }
+    float GetElasticity() const { return m_static.m_elasticity; }
+    float GetInverseMass() const;
+    vector3 GetVelocity() const { return m_linearMomentum * GetInverseMass(); }
     
-    void ApplyImpulseResponse(CollisionData& data, vector3 normal);
+    void ApplyImpulseResponse(CollisionData& data, vector3 normal, vector3 otherVelocity, float otherInverseMass, float elasticity);
 
 #ifdef TEST_PROGRAM
     void SetPosition(const vector3& v) { m_position = v; }

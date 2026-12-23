@@ -8,17 +8,17 @@
 #include "simplex.h"
 #include "physics_shape.h"
 
-static struct
+struct SceneObject
 {
 	MeshPhysicsShape* m_shape = nullptr;
 	Physics* m_phys = nullptr;
-} s_circle;
+	vector4 m_color;
+};
 
-static struct
-{
-	MeshPhysicsShape* m_shape = nullptr;
-	Physics* m_phys = nullptr;
-} s_board;
+static SceneObject s_circles[2];
+
+static SceneObject s_board;
+static SceneObject s_walls[4];
 
 static bool s_run = false;
 static bool s_tickOnce = false;
@@ -50,37 +50,44 @@ static void Update(float dt)
 	s_tickOnce = false;
 }
 
+static void DrawObject(const SceneObject& object, DrawType drawType, bool transparent)
+{
+	matrix4 m = object.m_phys->GetTransform();
+	m.transpose();
+	DrawParams p;
+	p.drawType = drawType;
+	p.color = object.m_color;
+	p.transparent = transparent;
+	object.m_shape->Draw(m, &p);
+}
+
 static void Draw()
 {
+	for (const SceneObject& circle : s_circles)
 	{
-		matrix4 m = s_circle.m_phys->GetTransform();
-		m.transpose();
-		DrawParams p;
-		p.drawType = DrawType_WireFrame;
-		p.color = { 0.0f, 1.0f, 0.0f, 0.5f };
-		s_circle.m_shape->Draw(m, &p);
+		DrawObject(circle, DrawType_WireFrame, false);
 	}
 
+	DrawObject(s_board, DrawType_Triangles, false);
+
+	for (const SceneObject& wall : s_walls)
 	{
-		matrix4 m = s_board.m_phys->GetTransform();
-		m.transpose();
-		DrawParams p;
-		p.drawType = DrawType_Triangles;
-		p.color = { 1.0f, 0.0f, 0.0f, 0.5f };
-		s_board.m_shape->Draw(m, &p);
+		DrawObject(wall, DrawType_Triangles, true);
 	}
 }
 
-static void CreateCircle()
+static void CreateCircle(SceneObject& circle, const vector3& position, const vector3& velocity, const vector4& color)
 {
-	s_circle.m_shape = new MeshPhysicsShape();
+	circle.m_color = color;
+	circle.m_shape = new MeshPhysicsShape();
 	constexpr float CIRCLE_SIZE = 5.0f;
-	s_circle.m_shape->CreateSphere(CIRCLE_SIZE);
+	circle.m_shape->CreateSphere(CIRCLE_SIZE);
 
 	StaticPhysicsData physData;
 	physData.m_gravity = { 0.0f,-9.8f, 0.0f };
-	physData.m_initialPosition = { 0.0f, 20.0f, 0.0f };
+	physData.m_initialPosition = position;
 	physData.m_initialRotation = { 0.0f, 20.0f, 0.0f };
+	physData.m_initialVelocity = velocity;
 	physData.m_mass = 10.0f;
 	physData.m_elasticity = 0.4f;
 	physData.m_staticFrictionCoeff = 0.4f;
@@ -90,28 +97,39 @@ static void CreateCircle()
 		0.0f, 0.0f, physData.m_momentOfInertia);
 	physData.m_inverseInertiaTensor = physData.m_inertiaTensor.inv();
 	physData.m_collisionResponseType = COLLISION_RESPONSE_IMPULSE;
-	s_circle.m_phys = new Physics(s_circle.m_shape, physData);
+	circle.m_phys = new Physics(circle.m_shape, physData);
 }
 
-static void CreateBoard()
+static void CreateStaticBox(SceneObject& box, const vector3& position, float width, float depth, float height, const vector4& color)
 {
-	s_board.m_shape = new MeshPhysicsShape();
-	s_board.m_shape->CreateBox(50.f, 50.f, 2.f);
+	box.m_color = color;
+	box.m_shape = new MeshPhysicsShape();
+	box.m_shape->CreateBox(width, depth, height);
 
 	StaticPhysicsData physData;
 	physData.m_elasticity = 0.0f;
 	physData.m_gravity = { 0.0f,0.0f,0.0f };
 	physData.m_collisionResponseType = COLLISION_RESPONSE_NONE;
-	physData.m_initialPosition = { 0.0f, -1.0f, 0.0f };
-	physData.m_initialRotation = { 0.0f };
+	physData.m_initialPosition = position;
 
-	s_board.m_phys = new Physics(s_board.m_shape, physData);
+	box.m_phys = new Physics(box.m_shape, physData);
+}
+
+static void CreateWalls()
+{
+	const vector4 color = { 0.3f, 0.5f, 1.0f, 0.5f };
+	CreateStaticBox(s_walls[0], { 0.0f, 10.0f, -26.0f }, 50.0f, 2.0f, 20.0f, color);
+	CreateStaticBox(s_walls[1], { 0.0f, 10.0f, 26.0f }, 50.0f, 2.0f, 20.0f, color);
+	CreateStaticBox(s_walls[2], { -26.0f, 10.0f, 0.0f }, 2.0f, 54.0f, 20.0f, color);
+	CreateStaticBox(s_walls[3], { 26.0f, 10.0f, 0.0f }, 2.0f, 54.0f, 20.0f, color);
 }
 
 void TestPhysics()
 {
-	CreateCircle();
-	CreateBoard();
+	CreateCircle(s_circles[0], { 0.0f, 20.0f, -12.0f }, { 0.0f, 0.0f, 10.0f }, { 0.0f, 1.0f, 0.0f, 0.5f });
+	CreateCircle(s_circles[1], { 1.0f, 20.0f, 12.0f }, { 0.0f, 0.0f, -10.0f }, { 1.0f, 1.0f, 0.0f, 0.5f });
+	CreateStaticBox(s_board, { 0.0f, -1.0f, 0.0f }, 50.0f, 50.0f, 2.0f, { 1.0f, 0.0f, 0.0f, 0.5f });
+	CreateWalls();
 
 	PlatformParams p;
 	p.windowPos[0] = 100;

@@ -163,7 +163,7 @@ void CreateIcosahadron(float r, int numSubdivisions, Mesh* outMesh)
 static void CreateBoxMesh(float width, float depth, float height, Mesh& outMesh)
 {
 	const float half_width = width / 2.0f;
-	const float half_depth = width / 2.0f;
+	const float half_depth = depth / 2.0f;
 	const float half_height = height / 2.0f;
 
 	std::vector<vector3> corners(8);
@@ -248,7 +248,17 @@ void MeshPhysicsShape::Draw(const matrix4& t, const DrawParams* params) const
 	glVertexPointer(3, GL_FLOAT, 0, &m_mesh.m_vertexPos[0]);
     glNormalPointer(GL_FLOAT, 0, &m_mesh.m_vertexNormals[0]);
     glColor4fv(color);
+	if (params->transparent)
+	{
+		glPushAttrib(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glDepthMask(GL_FALSE);
+	}
 	glDrawElements(drawType, (GLsizei)m_mesh.m_indices.size(), GL_UNSIGNED_INT, &m_mesh.m_indices[0]);
+	if (params->transparent)
+	{
+		glPopAttrib();
+	}
     glDisableClientState(GL_NORMAL_ARRAY);
 	glDisableClientState(GL_VERTEX_ARRAY);
 
